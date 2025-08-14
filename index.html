@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>在线书库</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for better typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for Chinese novel website theme */
+        body {
+            font-family: 'Noto Serif SC', serif;
+            background: #1a1a1d; /* Dark background */
+            color: #c5c6c7;
+        }
+        .header-title {
+            font-weight: 700;
+            color: #f7b733; /* Gold color */
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .story-card {
+            background-color: #2c2f33;
+            border: 1px solid #f7b733;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s ease;
+        }
+        .story-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(247, 183, 51, 0.2);
+        }
+        .story-card-title {
+            color: #f7b733;
+        }
+        .btn-primary {
+            background-color: #d63447; /* Red color for buttons */
+            color: white;
+            transition: background-color 0.3s ease;
+        }
+        .btn-primary:hover {
+            background-color: #b02a3a;
+        }
+        .btn-secondary {
+            background-color: #4a4e54;
+            color: #c5c6c7;
+        }
+        .btn-secondary:hover {
+             background-color: #63686e;
+        }
+        .detail-view-bg {
+             background-color: #23272a;
+        }
+        /* Simple loading spinner */
+        .loader {
+            border: 5px solid #4a4e54;
+            border-top: 5px solid #f7b733;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-gray-300">
+
+    <!-- Main Container -->
+    <div class="container mx-auto p-4 md:p-8 max-w-6xl">
+
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-5xl md:text-6xl header-title">在线书库</h1>
+            <p class="text-gray-400 mt-3 text-lg">发现精彩的故事</p>
+        </header>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="flex justify-center items-center h-64">
+            <div class="loader"></div>
+            <p class="ml-4 text-lg text-gray-400">正在加载书单...</p>
+        </div>
+
+        <!-- Main View: Story List -->
+        <main id="main-view" class="hidden">
+            <div id="story-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                <!-- Story cards will be inserted here by JavaScript -->
+            </div>
+        </main>
+
+        <!-- Detail View: Story Details -->
+        <section id="detail-view" class="hidden detail-view-bg p-6 md:p-8 rounded-xl shadow-lg border border-gray-700">
+             <button id="back-button" class="mb-8 btn-secondary font-bold py-2 px-4 rounded-lg flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
+                </svg>
+                返回列表
+            </button>
+            <div id="story-content">
+                <!-- Story details will be inserted here -->
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Ibh6O0n7ISHEvKM0Lz9axsrAGTEpIIsEqftdTYbNSpI/gviz/tq?tqx=out:csv&gid=0';
+
+        // --- DOM ELEMENTS ---
+        const loadingState = document.getElementById('loading-state');
+        const mainView = document.getElementById('main-view');
+        const detailView = document.getElementById('detail-view');
+        const storyListContainer = document.getElementById('story-list');
+        const storyContentContainer = document.getElementById('story-content');
+        const backButton = document.getElementById('back-button');
+
+        let allStories = [];
+
+        // --- FUNCTIONS ---
+
+        /**
+         * Parses raw CSV text into an array of story objects.
+         */
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split(/\r?\n/);
+            const headers = lines[0].split(',').map(header => header.trim().replace(/^"|"$/g, ''));
+            const stories = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const data = lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
+                if (data.length === headers.length) {
+                    const story = {};
+                    for (let j = 0; j < headers.length; j++) {
+                        story[headers[j]] = data[j].trim().replace(/^"|"$/g, '');
+                    }
+                    stories.push(story);
+                }
+            }
+            return stories;
+        }
+
+        /**
+         * Renders the list of stories on the main page.
+         */
+        function renderStoryList(stories) {
+            storyListContainer.innerHTML = '';
+            stories.forEach((story, index) => {
+                const card = document.createElement('div');
+                card.className = 'story-card p-6 cursor-pointer';
+                card.innerHTML = `
+                    <h2 class="text-xl font-bold mb-2 story-card-title">${story['Tên truyện'] || '无标题'}</h2>
+                    <p class="text-gray-400 mb-4"><strong>作者:</strong> ${story['Tác giả'] || '未知'}</p>
+                    <p class="text-gray-300 line-clamp-3">${story['Văn án'] || '暂无简介。'}</p>
+                `;
+                card.addEventListener('click', () => showDetailView(index));
+                storyListContainer.appendChild(card);
+            });
+        }
+        
+        /**
+         * Renders the detailed view for a single story.
+         */
+        function renderStoryDetail(storyIndex) {
+            const story = allStories[storyIndex];
+            if (!story) return;
+
+            const linkContent = story['Link tải'] || '';
+            const isLinkEmpty = linkContent.trim() === '';
+
+            const buttonClasses = !isLinkEmpty 
+                ? 'btn-primary' 
+                : 'bg-gray-600 text-gray-400 cursor-not-allowed';
+            const buttonText = !isLinkEmpty ? '开始阅读' : '无链接';
+            const href = !isLinkEmpty ? linkContent : 'javascript:void(0);';
+
+            storyContentContainer.innerHTML = `
+                <h2 class="text-4xl font-bold mb-3 header-title">${story['Tên truyện'] || '无标题'}</h2>
+                <p class="text-xl text-gray-400 mb-8"><strong>作者:</strong> ${story['Tác giả'] || '未知'}</p>
+                <h3 class="text-2xl font-semibold mb-3" style="color: #f7b733;">简介</h3>
+                <p class="text-gray-300 whitespace-pre-wrap mb-10 text-lg">${story['Văn án'] || '暂无简介。'}</p>
+                <a href="${href}" target="_blank" rel="noopener noreferrer" class="inline-block font-bold py-3 px-8 rounded-lg text-center ${buttonClasses}">
+                    ${buttonText}
+                </a>
+            `;
+        }
+
+        /**
+         * [UPDATED] Shows the detail view and updates the URL hash.
+         * @param {number} storyIndex - The index of the story to display.
+         */
+        function showDetailView(storyIndex) {
+            renderStoryDetail(storyIndex);
+            mainView.classList.add('hidden');
+            detailView.classList.remove('hidden');
+            window.scrollTo(0, 0);
+            // Add a hash to the URL for sharing
+            window.location.hash = `story=${storyIndex}`;
+        }
+
+        /**
+         * [UPDATED] Shows the main list view and clears the URL hash.
+         */
+        function showMainView() {
+            detailView.classList.add('hidden');
+            mainView.classList.remove('hidden');
+            // Clear the hash from the URL without reloading
+            history.pushState("", document.title, window.location.pathname + window.location.search);
+        }
+
+        /**
+         * [NEW] Checks the URL on load and shows the correct view.
+         */
+        function handleInitialLoad() {
+            const hash = window.location.hash;
+            if (hash && hash.startsWith('#story=')) {
+                const storyIndex = parseInt(hash.substring(7), 10);
+                if (!isNaN(storyIndex) && storyIndex >= 0 && storyIndex < allStories.length) {
+                    // If a valid story index is in the URL, show its details directly.
+                    showDetailView(storyIndex);
+                } else {
+                    // If the index is invalid, just show the main list.
+                    showMainView();
+                }
+            } else {
+                // If no hash, show the main list.
+                mainView.classList.remove('hidden');
+            }
+            // Hide the loading spinner once everything is ready.
+            loadingState.classList.add('hidden');
+        }
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch(GOOGLE_SHEET_URL);
+                if (!response.ok) {
+                    throw new Error(`Network response was not ok: ${response.statusText}`);
+                }
+                const csvText = await response.text();
+                allStories = parseCSV(csvText);
+                renderStoryList(allStories);
+                
+                // Handle routing based on the URL hash after data is loaded.
+                handleInitialLoad();
+
+            } catch (error) {
+                console.error('Failed to fetch or process data:', error);
+                loadingState.innerHTML = '<p class="text-red-500 text-lg">加载数据时出错。请检查您的谷歌表格分享设置并重试。</p>';
+            }
+        });
+
+        // Add event listener for the back button
+        backButton.addEventListener('click', showMainView);
+
+    </script>
+</body>
+</html>
